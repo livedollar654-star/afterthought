@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bulk File Renamer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            transition: all 0.2s ease-in-out;
+        }
+        .drop-zone.dragover {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+        .loader {
+            border: 4px solid #f3f4f6;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .modal-overlay {
+            transition: opacity 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 flex items-center justify-center min-h-screen p-4">
+    <div class="w-full max-w-4xl bg-white rounded-xl shadow-lg p-6 md:p-8 relative">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-slate-800">Bulk File Renamer</h1>
+            <p class="text-slate-500 mt-2">Rename thousands of files in seconds using a CSV file. Secure and private.</p>
+        </header>
+
+        <div class="grid md:grid-cols-2 gap-6 mb-6">
+            <!-- Step 1: Upload Folder -->
+            <div id="files-drop-zone" class="drop-zone rounded-lg p-6 text-center cursor-pointer bg-slate-50">
+                <input type="file" id="files-input" multiple webkitdirectory class="hidden">
+                <div class="flex flex-col items-center">
+                    <svg class="w-12 h-12 text-slate-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
+                    <p class="font-semibold text-slate-700">1. Drop a FOLDER here (Recommended)</p>
+                    <p class="text-xs text-slate-500 mt-1">For 100+ files, please drag & drop the folder.</p>
+                    <span id="files-count" class="mt-3 text-sm font-medium text-blue-600"></span>
+                </div>
+            </div>
+
+            <!-- Step 2: Upload CSV File -->
+            <div id="csv-drop-zone" class="drop-zone rounded-lg p-6 text-center cursor-pointer bg-slate-50">
+                <input type="file" id="csv-input" accept=".csv" class="hidden">
+                <div class="flex flex-col items-center">
+                     <svg class="w-12 h-12 text-slate-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V7a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <p class="font-semibold text-slate-700">2. Drop your CSV file here</p>
+                    <p class="text-xs text-slate-500 mt-1">Needs 'current name' & 'new name' columns</p>
+                    <span id="csv-name" class="mt-3 text-sm font-medium text-green-600"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6">
+            <button id="preview-btn" class="w-full sm:w-auto bg-blue-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2" disabled>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                Preview Renames
+            </button>
+             <button id="download-btn" class="w-full sm:w-auto bg-green-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed hidden items-center justify-center gap-2">
+                <div id="download-loader" class="loader hidden"></div>
+                <svg id="download-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                <span id="download-text">Download All (.zip)</span>
+            </button>
+            <button id="reset-btn" class="w-full sm:w-auto bg-slate-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-slate-600 transition hidden items-center justify-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 9a9 9 0 0114.13-6.36M20 15a9 9 0 01-14.13 6.36"></path></svg>
+                Reset
+            </button>
+        </div>
+
+        <!-- Preview & Log Section -->
+        <div id="results-section" class="hidden mt-6">
+            <h3 class="text-xl font-semibold text-slate-800 mb-4">Rename Preview</h3>
+            <div id="summary" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4 text-center">
+                <div class="bg-blue-50 p-3 rounded-lg"><p class="text-2xl font-bold text-blue-600" id="summary-ready">0</p><p class="text-sm text-blue-800">Ready to Rename</p></div>
+                <div class="bg-green-50 p-3 rounded-lg"><p class="text-2xl font-bold text-green-600" id="summary-uploaded">0</p><p class="text-sm text-green-800">Files Uploaded</p></div>
+                <div class="bg-yellow-50 p-3 rounded-lg"><p class="text-2xl font-bold text-yellow-600" id="summary-not-in-csv">0</p><p class="text-sm text-yellow-800">Not in CSV</p></div>
+                <div class="bg-red-50 p-3 rounded-lg"><p class="text-2xl font-bold text-red-600" id="summary-not-found">0</p><p class="text-sm text-red-800">Not Uploaded</p></div>
+            </div>
+            <div class="h-64 overflow-y-auto bg-slate-50 rounded-lg p-2 border">
+                <table class="w-full text-sm">
+                    <thead class="sticky top-0 bg-slate-100">
+                        <tr>
+                            <th class="text-left p-2 font-semibold text-slate-600">Status</th>
+                            <th class="text-left p-2 font-semibold text-slate-600">Current Name</th>
+                            <th class="text-left p-2 font-semibold text-slate-600">New Name</th>
+                        </tr>
+                    </thead>
+                    <tbody id="preview-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Modal for messages -->
+        <div id="message-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+            <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md text-center">
+                <h3 id="modal-title" class="text-xl font-bold text-slate-800 mb-2">Notice</h3>
+                <p id="modal-message" class="text-slate-600 mb-6"></p>
+                <button id="modal-close-btn" class="bg-blue-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-700 transition">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script>
+        const filesDropZone = document.getElementById('files-drop-zone');
+        const filesInput = document.getElementById('files-input');
+        const csvDropZone = document.getElementById('csv-drop-zone');
+        const csvInput = document.getElementById('csv-input');
+        const previewBtn = document.getElementById('preview-btn');
+        const downloadBtn = document.getElementById('download-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const resultsSection = document.getElementById('results-section');
+        const previewTableBody = document.getElementById('preview-table-body');
+        const filesCountEl = document.getElementById('files-count');
+        const csvNameEl = document.getElementById('csv-name');
+        const summaryReady = document.getElementById('summary-ready');
+        const summaryUploaded = document.getElementById('summary-uploaded');
+        const summaryNotInCsv = document.getElementById('summary-not-in-csv');
+        const summaryNotFound = document.getElementById('summary-not-found');
+        const messageModal = document.getElementById('message-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+
+        let uploadedFiles = [];
+        let renameMap = new Map();
+        let renamePlan = [];
+        
+        function showMessage(title, message) {
+            modalTitle.textContent = title;
+            modalMessage.textContent = message;
+            messageModal.classList.remove('hidden');
+        }
+
+        function hideMessage() {
+            messageModal.classList.add('hidden');
+        }
+
+        modalCloseBtn.addEventListener('click', hideMessage);
+        messageModal.addEventListener('click', (e) => {
+            if (e.target === messageModal) hideMessage();
+        });
+        
+        async function handleDataTransfer(dataTransfer) {
+            const files = [];
+            const items = Array.from(dataTransfer.items);
+            const promises = items.map(item => {
+                const entry = item.webkitGetAsEntry();
+                return traverseFileTree(entry);
+            });
+
+            const allFilesNested = await Promise.all(promises);
+            return allFilesNested.flat(Infinity).filter(Boolean);
+        }
+
+        async function readEntries(dirReader) {
+            return new Promise((resolve, reject) => {
+                dirReader.readEntries(resolve, reject);
+            });
+        }
+
+        async function traverseFileTree(entry) {
+            if (!entry) return [];
+
+            if (entry.isFile) {
+                return new Promise(resolve => {
+                    entry.file(file => {
+                        file.webkitRelativePath = entry.fullPath.startsWith('/') ? entry.fullPath.substring(1) : entry.fullPath;
+                        resolve(file);
+                    });
+                });
+            }
+
+            if (entry.isDirectory) {
+                const allEntries = [];
+                const dirReader = entry.createReader();
+                
+                let entries;
+                do {
+                    entries = await readEntries(dirReader);
+                    allEntries.push(...entries);
+                } while (entries.length > 0);
+
+                const filePromises = allEntries.map(e => traverseFileTree(e));
+                const nestedFiles = await Promise.all(filePromises);
+                return nestedFiles.flat();
+            }
+            return [];
+        }
+
+
+        function setupDropZone(dropZone, input) {
+            dropZone.addEventListener('click', () => input.click());
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+            dropZone.addEventListener('dragenter', () => dropZone.classList.add('dragover'));
+            dropZone.addEventListener('dragover', () => dropZone.classList.add('dragover'));
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+            dropZone.addEventListener('drop', async (e) => {
+                dropZone.classList.remove('dragover');
+                filesCountEl.textContent = 'Scanning folder...';
+                if (e.dataTransfer.items[0]?.webkitGetAsEntry().isDirectory) {
+                     uploadedFiles = await handleDataTransfer(e.dataTransfer);
+                } else {
+                     uploadedFiles = Array.from(e.dataTransfer.files);
+                }
+                filesCountEl.textContent = `${uploadedFiles.length} file(s) found`;
+                checkInputs();
+            });
+        }
+        setupDropZone(filesDropZone, filesInput);
+        setupDropZone(csvDropZone, csvInput);
+
+        filesInput.addEventListener('change', () => {
+            uploadedFiles = Array.from(filesInput.files);
+            filesCountEl.textContent = `${uploadedFiles.length} file(s) selected`;
+
+            // NEW: Add a warning if the file count is suspicious
+            if (uploadedFiles.length === 99 || uploadedFiles.length === 100) {
+                showMessage(
+                    "Potential Browser Limit", 
+                    `You've loaded ${uploadedFiles.length} files. If your folder contains more, your browser might have a limit on selecting folders by clicking. Please try dragging and dropping the folder instead for best results.`
+                );
+            }
+
+            checkInputs();
+        });
+
+        csvInput.addEventListener('change', () => {
+            const file = csvInput.files[0];
+            if (file) {
+                csvNameEl.textContent = file.name;
+                parseCsv(file);
+            }
+            checkInputs();
+        });
+
+        previewBtn.addEventListener('click', generatePreview);
+        resetBtn.addEventListener('click', resetApp);
+        
+        function checkInputs() {
+            const hasFiles = uploadedFiles.length > 0;
+            const hasMap = renameMap.size > 0;
+            previewBtn.disabled = !(hasFiles && hasMap);
+            if (hasFiles || hasMap) {
+                resetBtn.classList.remove('hidden');
+            }
+        }
+
+        function resetApp() {
+            uploadedFiles = [];
+            renameMap.clear();
+            renamePlan = [];
+            filesInput.value = '';
+            csvInput.value = '';
+            filesCountEl.textContent = '';
+            csvNameEl.textContent = '';
+            csvNameEl.classList.remove('text-red-600');
+            csvNameEl.classList.add('text-green-600');
+            resultsSection.classList.add('hidden');
+            downloadBtn.classList.add('hidden');
+            resetBtn.classList.add('hidden');
+            previewBtn.disabled = true;
+            previewTableBody.innerHTML = '';
+        }
+
+        function parseCsv(file) {
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: (results) => {
+                    renameMap.clear();
+                    const oldNameKey = results.meta.fields.find(f => f.toLowerCase().trim() === 'current name');
+                    const newNameKey = results.meta.fields.find(f => f.toLowerCase().trim() === 'new name');
+
+                    if (!oldNameKey || !newNameKey) {
+                        showMessage("Invalid CSV", "Your CSV file must have columns named 'current name' and 'new name'. Please check the file and try again.");
+                        csvNameEl.textContent = "Invalid CSV format!";
+                        csvNameEl.classList.remove('text-green-600');
+                        csvNameEl.classList.add('text-red-600');
+                        return;
+                    }
+                    
+                    csvNameEl.classList.add('text-green-600');
+                    csvNameEl.classList.remove('text-red-600');
+
+                    results.data.forEach(row => {
+                        const oldName = row[oldNameKey]?.trim();
+                        const newName = row[newNameKey]?.trim();
+                        if (oldName && newName) {
+                            renameMap.set(oldName, newName);
+                        }
+                    });
+                    checkInputs();
+                }
+            });
+        }
+        
+        function normalizeString(str) {
+            if (typeof str !== 'string') return '';
+            return str.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
+        }
+        
+        function generatePreview() {
+            renamePlan = [];
+            previewTableBody.innerHTML = '';
+            
+            const normalizedRenameMap = new Map();
+            for (const [key, value] of renameMap.entries()) {
+                normalizedRenameMap.set(normalizeString(key), { originalKey: key, newValue: value });
+            }
+
+            let stats = { ready: 0, notInCsv: 0, notFound: 0 };
+
+            uploadedFiles.forEach(file => {
+                const fileName = (file.webkitRelativePath || file.name).split('/').pop();
+                const normalizedFileName = normalizeString(fileName);
+                
+                if (normalizedRenameMap.has(normalizedFileName)) {
+                    const match = normalizedRenameMap.get(normalizedFileName);
+                    stats.ready++;
+                    renamePlan.push({ status: 'ready', file, oldName: fileName, newName: match.newValue });
+                    normalizedRenameMap.delete(normalizedFileName);
+                } else {
+                    stats.notInCsv++;
+                    renamePlan.push({ status: 'not-in-csv', oldName: fileName, newName: '-' });
+                }
+            });
+
+            normalizedRenameMap.forEach((value) => {
+                stats.notFound++;
+                renamePlan.push({ status: 'not-found', oldName: value.originalKey, newName: value.newValue });
+            });
+
+            renamePlan.sort((a, b) => a.oldName.localeCompare(b.oldName));
+
+            renamePlan.forEach(item => {
+                const row = document.createElement('tr');
+                let statusBadge = '';
+                switch (item.status) {
+                    case 'ready': statusBadge = `<span class="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-0.5 rounded-full">Ready</span>`; break;
+                    case 'not-in-csv': statusBadge = `<span class="bg-yellow-100 text-yellow-800 text-xs font-medium px-2.5 py-0.5 rounded-full">Not in CSV</span>`; break;
+                    case 'not-found': statusBadge = `<span class="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-0.5 rounded-full">Not Uploaded</span>`; break;
+                }
+                row.innerHTML = `
+                    <td class="p-2">${statusBadge}</td>
+                    <td class="p-2 font-mono truncate max-w-xs">${item.oldName}</td>
+                    <td class="p-2 font-mono truncate max-w-xs">${item.newName}</td>
+                `;
+                previewTableBody.appendChild(row);
+            });
+
+            summaryUploaded.textContent = uploadedFiles.length;
+            summaryReady.textContent = stats.ready;
+            summaryNotInCsv.textContent = stats.notInCsv;
+            summaryNotFound.textContent = stats.notFound;
+
+            resultsSection.classList.remove('hidden');
+            downloadBtn.classList.remove('hidden');
+            downloadBtn.disabled = stats.ready === 0;
+        }
+
+        downloadBtn.addEventListener('click', async () => {
+            const loader = document.getElementById('download-loader');
+            const icon = document.getElementById('download-icon');
+            const text = document.getElementById('download-text');
+
+            downloadBtn.disabled = true;
+            loader.classList.remove('hidden');
+            icon.classList.add('hidden');
+            text.textContent = 'Zipping...';
+            
+            const zip = new JSZip();
+            const filesToZip = renamePlan.filter(item => item.status === 'ready');
+            
+            for (const item of filesToZip) {
+                zip.file(item.newName, item.file);
+            }
+            
+            try {
+                const content = await zip.generateAsync({type:"blob"}, (metadata) => {
+                     text.textContent = `Zipping... ${Math.round(metadata.percent)}%`;
+                });
+                
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(content);
+                link.download = "renamed_files.zip";
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(link.href);
+            } catch (err) {
+                showMessage("Zipping Error", "An error occurred while creating the zip file: " + err.message);
+            } finally {
+                downloadBtn.disabled = false;
+                loader.classList.add('hidden');
+                icon.classList.remove('hidden');
+                text.textContent = 'Download All (.zip)';
+            }
+        });
+
+    </script>
+</body>
+</html>
